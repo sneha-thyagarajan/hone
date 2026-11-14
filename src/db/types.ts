@@ -18,7 +18,6 @@ export type FileType =
   | 'cheatsheet'
   | 'flashcards'
   | 'quiz'
-  | 'mock'
   | 'code'
   | 'plan'
 
@@ -53,6 +52,10 @@ export interface Chunk {
   /** Human-readable label shown as citation, e.g. "Lecture 4 – Trees.pdf, p. 9" */
   source: string
   page?: number
+  /** Section heading this chunk belongs to, when detectable from the source format. */
+  heading?: string
+  /** 0-based insertion order within the file, for reliable ordered retrieval. */
+  chunkIndex?: number
   text: string
 }
 
@@ -95,4 +98,77 @@ export interface BlobRecord {
   name: string
   type: string
   data: Blob
+}
+
+// ─── Document intelligence ─────────────────────────────────────────────────
+
+/** A topic extracted from a document, with its subtopics. */
+export interface TopicItem {
+  name: string
+  subtopics: string[]
+}
+
+/**
+ * Extracted topic hierarchy for an uploaded file, stored in IndexedDB.
+ * status='partial' means only the first N chunks were analysed (large document).
+ */
+export interface DocTopics {
+  id?: number
+  fileId: number
+  /** SHA-256 hex hash of the concatenated chunk texts — used for change detection. */
+  contentHash: string
+  topics: TopicItem[]
+  extractedAt: number
+  status: 'ready' | 'partial'
+}
+
+// ─── Generation metadata ──────────────────────────────────────────────────────
+
+export type QualityIssueCode =
+  | 'structural'
+  | 'near-duplicate'
+  | 'no-source'
+  | 'trivial-content'
+  | 'topic-gap'
+  | 'coverage-imbalance'
+  | 'placeholder'
+  | 'missing-structure'
+
+export interface QualityIssue {
+  code: QualityIssueCode
+  severity: 'warning' | 'error'
+  /** Whether this finding came from a rule-based check or an LLM call. */
+  validationSource: 'deterministic' | 'llm-assisted'
+  /** 0-based index of the affected item (quiz question or flashcard card). */
+  itemIndex?: number
+  topicName?: string
+  message: string
+}
+
+export interface QualityReport {
+  totalItems: number
+  /** Items that passed all checks (and LLM confirmed, if enabled). */
+  validatedItems: number
+  /** Items kept but flagged with at least one warning. */
+  reviewItems: number
+  /** Items removed due to error-severity structural failures. */
+  invalidItems: number
+  duplicateCount: number
+  topicsMissingCoverage: string[]
+  /** Items where a source-text keyword match confirmed grounding. */
+  sourceGrounded: number
+  /** Whether LLM-assisted validation ran for this generation. */
+  llmValidated: boolean
+  issues: QualityIssue[]
+}
+
+/** Stored in HoneFile.meta.generationMeta for AI-generated files. */
+export interface GenerationMeta {
+  status: 'ready' | 'partial'
+  completedBatches: number
+  totalBatches: number
+  hasTopicIntelligence: boolean
+  topicExtractionFailed: boolean
+  retriedBatches: number
+  qualityReport?: QualityReport
 }

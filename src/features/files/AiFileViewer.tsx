@@ -2,24 +2,13 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import rehypeSanitize from 'rehype-sanitize'
-import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Info, RotateCcw, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useFile } from '@/features/files/useFiles'
 import { deleteFile } from '@/features/files/fileActions'
 import { QuizSchema, FlashcardsSchema } from '@/features/agent/schemas'
 import { FILE_TYPE_META } from '@/features/files/fileMeta'
-import type { HoneFile } from '@/db/types'
-
-// ─── Sample badge ─────────────────────────────────────────────────────────────
-
-function SampleBadge() {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-tint px-2.5 py-1 text-[10px] font-bold tracking-wide text-amber">
-      <Sparkles size={10} />
-      Sample content
-    </span>
-  )
-}
+import type { GenerationMeta, HoneFile } from '@/db/types'
 
 // ─── Quiz viewer ──────────────────────────────────────────────────────────────
 
@@ -266,8 +255,8 @@ export default function AiFileViewer() {
     )
   }
 
-  const isSample = !!(file.meta?.isSample)
   const typeMeta = FILE_TYPE_META[file.type as HoneFile['type']]
+  const generationMeta = file.meta?.generationMeta as GenerationMeta | undefined
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -289,7 +278,6 @@ export default function AiFileViewer() {
           {typeMeta.label}
         </span>
         <h1 className="flex-1 truncate text-sm font-semibold text-ink">{file.name}</h1>
-        {isSample && <SampleBadge />}
         <button
           onClick={handleDelete}
           className="rounded p-1.5 text-muted transition-colors hover:bg-danger-tint hover:text-danger-text"
@@ -298,6 +286,49 @@ export default function AiFileViewer() {
           <Trash2 size={15} />
         </button>
       </div>
+
+      {/* Generation quality banners */}
+      {generationMeta?.status === 'partial' && (
+        <div className="flex flex-shrink-0 items-center gap-2 border-b border-amber-tint bg-amber-tint/30 px-6 py-2 text-amber">
+          <AlertTriangle size={14} className="flex-shrink-0" />
+          <p className="text-xs">
+            Some content could not be generated.
+            {generationMeta.completedBatches > 0 && generationMeta.totalBatches > 0 && (
+              <span className="ml-1 opacity-70">
+                ({generationMeta.completedBatches}/{generationMeta.totalBatches} sections complete)
+              </span>
+            )}
+          </p>
+        </div>
+      )}
+      {generationMeta?.topicExtractionFailed && (
+        <div className="flex flex-shrink-0 items-center gap-2 border-b border-line bg-surface-2 px-6 py-2 text-muted">
+          <Info size={13} className="flex-shrink-0" />
+          <p className="text-xs">Generated without topic analysis — coverage may be uneven.</p>
+        </div>
+      )}
+      {generationMeta?.qualityReport && generationMeta.qualityReport.invalidItems > 0 && (
+        <div className="flex flex-shrink-0 items-center gap-2 border-b border-amber-tint bg-amber-tint/30 px-6 py-2 text-amber">
+          <AlertTriangle size={14} className="flex-shrink-0" />
+          <p className="text-xs">
+            {generationMeta.qualityReport.invalidItems} item{generationMeta.qualityReport.invalidItems !== 1 ? 's' : ''} removed due to quality issues.
+          </p>
+        </div>
+      )}
+      {generationMeta?.qualityReport && generationMeta.qualityReport.reviewItems > 0 && (
+        <div className="flex flex-shrink-0 items-center gap-2 border-b border-line bg-surface-2 px-6 py-2 text-muted">
+          <Info size={13} className="flex-shrink-0" />
+          <p className="text-xs">
+            {generationMeta.qualityReport.reviewItems} item{generationMeta.qualityReport.reviewItems !== 1 ? 's' : ''} flagged for review.
+            {generationMeta.qualityReport.topicsMissingCoverage.length > 0 && (
+              <span className="ml-1">Missing topics: {generationMeta.qualityReport.topicsMissingCoverage.join(', ')}.</span>
+            )}
+            {generationMeta.qualityReport.llmValidated && (
+              <span className="ml-1 opacity-70">AI-verified.</span>
+            )}
+          </p>
+        </div>
+      )}
 
       {/* Content */}
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">

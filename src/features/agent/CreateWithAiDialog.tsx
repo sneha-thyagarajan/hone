@@ -22,6 +22,7 @@ import {
   defaultOptions,
   type AiType,
   type AiOptions,
+  type GenerationStage,
 } from './types'
 import {
   selectableSources,
@@ -32,10 +33,14 @@ import type { HoneFile } from '@/db/types'
 
 // ─── Progress stages ────────────────────────────────────────────────────────
 
-type Stage = 'reading' | 'writing' | 'saving'
+type Stage = GenerationStage
 const STAGES: { key: Stage; label: string }[] = [
-  { key: 'reading', label: 'Reading sources…' },
-  { key: 'writing', label: 'Generating content…' },
+  { key: 'preparing', label: 'Preparing documents…' },
+  { key: 'analyzing', label: 'Analyzing document topics…' },
+  { key: 'planning', label: 'Planning topic coverage…' },
+  { key: 'generating', label: 'Generating content…' },
+  { key: 'combining', label: 'Combining results…' },
+  { key: 'validating', label: 'Validating quality…' },
   { key: 'saving', label: 'Saving file…' },
 ]
 
@@ -173,6 +178,7 @@ function DialogInner({ folderId, folderFiles, onOpenChange, onCreated }: InnerPr
   const [phase, setPhase] = useState<'idle' | Stage | 'error'>('idle')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [simulateError, setSimulateError] = useState(false)
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
   function handleTypeChange(t: AiType) {
@@ -202,21 +208,28 @@ function DialogInner({ folderId, folderFiles, onOpenChange, onCreated }: InnerPr
 
     const abort = new AbortController()
     abortRef.current = abort
-
-    setPhase('reading')
-    const t1 = setTimeout(() => setPhase('writing'), 600)
+    setBatchProgress(null)
+    setPhase('preparing')
 
     try {
       const file = await generateFile(
         aiType,
         [...selectedIds],
         options,
-        { signal: abort.signal, simulateError },
+        {
+          signal: abort.signal,
+          simulateError,
+          onProgress: (stage, batchDone, batchTotal) => {
+            setPhase(stage)
+            if (stage === 'generating' && batchDone !== undefined && batchTotal !== undefined) {
+              setBatchProgress({ done: batchDone, total: batchTotal })
+            } else {
+              setBatchProgress(null)
+            }
+          },
+        },
       )
-      clearTimeout(t1)
-      setPhase('saving')
-
-      await new Promise((r) => setTimeout(r, 400))
+      await new Promise((r) => setTimeout(r, 300))
       onOpenChange(false)
       onCreated?.(file)
 
@@ -225,7 +238,6 @@ function DialogInner({ folderId, folderFiles, onOpenChange, onCreated }: InnerPr
         onClick: () => navigate(`/folders/${folderId}/files/${file.id}`),
       })
     } catch (err) {
-      clearTimeout(t1)
       if (err instanceof DOMException && err.name === 'AbortError') {
         setPhase('idle')
       } else {
@@ -240,8 +252,13 @@ function DialogInner({ folderId, folderFiles, onOpenChange, onCreated }: InnerPr
     if (phase === 'idle' || phase === 'error') onOpenChange(false)
   }
 
-  const isGenerating = phase === 'reading' || phase === 'writing' || phase === 'saving'
+  const isGenerating = phase !== 'idle' && phase !== 'error'
   const stageIndex = isGenerating ? STAGES.findIndex((s) => s.key === phase) : -1
+  const currentStageLabel = STAGES[stageIndex]?.label ?? ''
+  const generatingLabel =
+    phase === 'generating' && batchProgress && batchProgress.total > 1
+      ? `Generating content… (${batchProgress.done}/${batchProgress.total})`
+      : currentStageLabel
 
   return (
     <Dialog.Content
@@ -273,7 +290,7 @@ function DialogInner({ folderId, folderFiles, onOpenChange, onCreated }: InnerPr
         <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 py-12">
           <Loader2 size={36} className="animate-spin text-accent" />
           <div className="text-center">
-            <p className="text-sm font-semibold text-ink">{STAGES[stageIndex]?.label}</p>
+            <p className="text-sm font-semibold text-ink">{generatingLabel}</p>
             <p className="mt-1 text-xs text-muted">
               {TYPE_META[aiType].label} · {selectedIds.size} source
               {selectedIds.size !== 1 ? 's' : ''}

@@ -30,8 +30,53 @@ export function fitsInContext(
 }
 
 /**
+ * Select sections that fit within the context budget using a first-fit approach.
+ * Sections are included whole, in order, until the next one would exceed the budget.
+ * If the very first section alone already exceeds the budget it is included truncated,
+ * so the model always receives at least some material.
+ *
+ * Prefer this over truncateSectionsToFit — it gives the model complete coherent text
+ * rather than uniformly degraded fragments.
+ */
+export function selectSectionsToFit(
+  sections: Section[],
+  capabilities: LlmCapabilities,
+  reserveForOutput: number,
+): Section[] {
+  if (sections.length === 0) return []
+
+  const available = capabilities.maxContextTokens - reserveForOutput - PROMPT_OVERHEAD_TOKENS
+  if (available <= 0) return []
+
+  const availableChars = available * CHARS_PER_TOKEN
+  const selected: Section[] = []
+  let usedChars = 0
+
+  for (const section of sections) {
+    const needed = section.text.length
+    if (usedChars + needed <= availableChars) {
+      selected.push(section)
+      usedChars += needed
+    } else if (selected.length === 0) {
+      // First section is too large — truncate it so we always send something
+      selected.push({
+        ...section,
+        text: section.text.slice(0, availableChars) + '\n[…truncated to fit context window]',
+      })
+      break
+    } else {
+      break
+    }
+  }
+
+  return selected
+}
+
+/**
  * Truncate each section proportionally so the total fits inside the context budget.
  * Returns the original array unchanged if everything already fits.
+ *
+ * @deprecated Prefer selectSectionsToFit which preserves whole sections.
  */
 export function truncateSectionsToFit(
   sections: Section[],

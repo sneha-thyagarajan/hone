@@ -9,7 +9,7 @@ describe('getAllowedTools', () => {
     expect(t.canUpload).toBe(true)
     expect(t.canCode).toBe(false)
     expect(t.practiceTab).toBe(false)
-    expect(t.aiOutputs).toEqual(['notes', 'flashcards', 'quiz', 'mock', 'plan'])
+    expect(t.aiOutputs).toEqual(['notes', 'flashcards', 'quiz', 'plan'])
   })
 
   it('coding: uploads + code practice + AI (incl. code), NO standalone notes', () => {
@@ -29,7 +29,7 @@ describe('getAllowedTools', () => {
     expect(t.notesTab).toBe(true)
     expect(t.canCode).toBe(true)
     expect(t.practiceTab).toBe(true)
-    expect(t.aiOutputs).toEqual(['notes', 'flashcards', 'quiz', 'mock', 'plan', 'code'])
+    expect(t.aiOutputs).toEqual(['notes', 'flashcards', 'quiz', 'plan', 'code'])
   })
 
   it('uploads are available for every kind', () => {

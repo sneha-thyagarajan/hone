@@ -12,7 +12,7 @@ export function useReadiness(folderId: number | undefined): number {
       if (folderId === undefined) return 0
       const files = await db.files.where({ folderId }).toArray()
       const scored = files.filter(
-        (f) => f.type === 'quiz' || f.type === 'mock' || f.type === 'flashcards',
+        (f) => f.type === 'quiz' || f.type === 'flashcards',
       )
       if (scored.length === 0) return 0
 

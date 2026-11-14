@@ -1,7 +1,7 @@
 import type { FolderKind } from '@/db/types'
 
 /** AI agent output types (consumed by the agent panel once the AI layer exists). */
-export type AiOutput = 'notes' | 'flashcards' | 'quiz' | 'mock' | 'plan' | 'code'
+export type AiOutput = 'notes' | 'flashcards' | 'quiz' | 'plan' | 'code'
 
 export interface AllowedTools {
   canUpload: boolean
@@ -15,7 +15,7 @@ export interface AllowedTools {
   aiOutputs: AiOutput[]
 }
 
-const BASE_AI: AiOutput[] = ['notes', 'flashcards', 'quiz', 'mock', 'plan']
+const BASE_AI: AiOutput[] = ['notes', 'flashcards', 'quiz', 'plan']
 
 /**
  * Single source of truth for what a folder offers based on its kind.

@@ -1,21 +1,54 @@
-import { LlmError, type GenerateJsonResult, type HealthResult, type LlmCapabilities, type LlmClient, type GenerateJsonRequest } from './provider'
+import { LlmError } from './provider'
+import type {
+  LlmClient,
+  LlmCapabilities,
+  LlmErrorType,
+  GenerateJsonRequest,
+  GenerateJsonResult,
+  HealthResult,
+} from './provider'
 
-// ─── Built-in sample responses ────────────────────────────────────────────────
-// These mirror the shapes in src/features/agent/schemas.ts without importing them.
-// Evidence fields are intentionally absent — issue #11 adds them.
+// ─── Sample data ──────────────────────────────────────────────────────────────
 
 const QUIZ_SAMPLE = {
   questions: [
     {
-      question: 'What property defines a max-heap?',
+      question: 'What is the time complexity of inserting into a max-heap?',
+      options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
+      answerIndex: 1,
+      explanation:
+        'Insertion appends to the end of the array then bubbles up, taking at most O(log n) steps equal to the tree height.',
+    },
+    {
+      question: 'Which property must every node in a min-heap satisfy?',
       options: [
-        'Every parent is greater than or equal to its children',
-        'Every parent is less than or equal to its children',
-        'All leaves are at the same depth',
-        'The tree is always balanced',
+        'Its value is greater than both children',
+        'Its value is less than or equal to both children',
+        'Its left child is always smaller',
+        'The tree is a complete binary search tree',
       ],
-      answerIndex: 0,
-      explanation: 'In a max-heap every node is ≥ its children, so the largest element is always at the root.',
+      answerIndex: 1,
+      explanation:
+        'The min-heap property: each node ≤ its children, so the minimum is always at the root.',
+    },
+    {
+      question: 'What operation restores heap order after removing the root?',
+      options: ['Bubble-up', 'Heapify-down (sift-down)', 'Rotate', 'Merge'],
+      answerIndex: 1,
+      explanation:
+        'The last element replaces the root, then heapify-down swaps it with its smallest child until the heap property holds.',
+    },
+    {
+      question: 'How is a binary heap typically stored in memory?',
+      options: [
+        'As a doubly-linked list',
+        'As a balanced BST with parent pointers',
+        'As a contiguous array where children of i are at 2i+1 and 2i+2',
+        'As a hash map from value to index',
+      ],
+      answerIndex: 2,
+      explanation:
+        'The array representation is cache-friendly. Children of index i are at 2i+1 (left) and 2i+2 (right).',
     },
   ],
 }
@@ -23,50 +56,96 @@ const QUIZ_SAMPLE = {
 const FLASHCARDS_SAMPLE = {
   cards: [
     {
-      front: 'What is a heap?',
-      back: 'A complete binary tree satisfying the heap property: each parent is ≥ (max-heap) or ≤ (min-heap) its children.',
+      front: 'Max-heap property',
+      back: 'Every node is ≥ its children; the maximum element is always at the root.',
+    },
+    {
+      front: 'Min-heap property',
+      back: 'Every node is ≤ its children; the minimum element is always at the root.',
+    },
+    {
+      front: 'Heap insert — time complexity',
+      back: 'O(log n) — insert at the last position then bubble up.',
+    },
+    {
+      front: 'Heap extract-min / extract-max — time complexity',
+      back: 'O(log n) — swap root with last element, remove last, sift down.',
+    },
+    {
+      front: 'Build-heap from an unsorted array',
+      back: 'O(n) — apply heapify-down from index ⌊n/2⌋ − 1 down to 0.',
     },
   ],
 }
 
-const MARKDOWN_SAMPLE = '# Notes\n\nKey concepts from the selected material.'
-
 const CONTENT_WRAPPER_SAMPLE = {
-  content: '# Notes\n\n## Key concepts\n\nKey concepts from the selected material.\n\n- Term A: definition\n- Term B: definition',
-}
+  content: `# Heap Data Structure
 
-const CANDIDATES: unknown[] = [QUIZ_SAMPLE, FLASHCARDS_SAMPLE, CONTENT_WRAPPER_SAMPLE]
+## Core Concepts
+
+A **heap** is a complete binary tree stored as an array. Every parent node satisfies
+the heap property relative to its children.
+
+## Types
+
+| Type | Property |
+|------|----------|
+| Max-heap | Parent ≥ children; root is maximum |
+| Min-heap | Parent ≤ children; root is minimum |
+
+## Array Representation
+
+For a node at index \`i\`:
+- Left child: \`2i + 1\`
+- Right child: \`2i + 2\`
+- Parent: \`⌊(i − 1) / 2⌋\`
+
+## Complexity
+
+| Operation | Time |
+|-----------|------|
+| Insert | O(log n) |
+| Extract min/max | O(log n) |
+| Peek min/max | O(1) |
+| Build heap | O(n) |
+
+## Applications
+
+- Priority queues
+- Heap sort — O(n log n) in-place
+- Dijkstra / A* shortest-path algorithms
+- Median maintenance with two heaps
+`,
+}
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
 export interface MockConfig {
-  /** Artificial delay in ms. Default: 0 (instant). */
+  /** Artificial delay before responding (ms). Default 0. */
   delayMs?: number
-  /**
-   * When true, generateJson throws an LlmError instead of returning data.
-   * checkHealth returns an error result.
-   */
+  /** Throw a simulated error instead of returning data. */
   simulateError?: boolean
-  /** Error type thrown when simulateError is true. Default: 'unknown'. */
-  errorType?: LlmError['type']
-  /** Error message when simulateError is true. */
+  /** Type of error to simulate when simulateError is true. Default 'unreachable'. */
+  errorType?: LlmErrorType
+  /** Message for the simulated error. */
   errorMessage?: string
-  /**
-   * Override the automatic sample selection with a fixed response object.
-   * Must be valid for the schema passed to generateJson, or the call will throw.
-   */
+  /** Return this exact object instead of the built-in sample — must pass the caller's Zod schema. */
   fixedResponse?: unknown
 }
 
-// ─── Mock client ──────────────────────────────────────────────────────────────
+// ─── MockLlmClient ────────────────────────────────────────────────────────────
 
+/**
+ * Drop-in LlmClient that returns instant sample output without a running model.
+ * Intended for development and Vitest tests only — never ships as the default provider.
+ */
 export class MockLlmClient implements LlmClient {
   readonly capabilities: LlmCapabilities = {
     maxContextTokens: 8192,
-    structuredOutput: false,
+    structuredOutput: true,
   }
 
-  private readonly config: MockConfig
+  private config: MockConfig
 
   constructor(config: MockConfig = {}) {
     this.config = config
@@ -75,68 +154,41 @@ export class MockLlmClient implements LlmClient {
   async generateJson<T>(req: GenerateJsonRequest<T>): Promise<GenerateJsonResult<T>> {
     if (req.signal?.aborted) throw new LlmError('aborted', 'Aborted')
 
-    await mockDelay(this.config.delayMs ?? 0, req.signal)
+    if (this.config.delayMs) {
+      await new Promise<void>((resolve, reject) => {
+        const t = setTimeout(resolve, this.config.delayMs)
+        req.signal?.addEventListener('abort', () => {
+          clearTimeout(t)
+          reject(new LlmError('aborted', 'Aborted'))
+        })
+      })
+    }
+
+    if (req.signal?.aborted) throw new LlmError('aborted', 'Aborted')
 
     if (this.config.simulateError) {
       throw new LlmError(
-        this.config.errorType ?? 'unknown',
-        this.config.errorMessage ?? 'Mock error (simulated)',
+        this.config.errorType ?? 'unreachable',
+        this.config.errorMessage ?? 'Mock: simulated error',
       )
     }
 
-    // Fixed override takes precedence
-    if (this.config.fixedResponse !== undefined) {
-      const result = req.schema.safeParse(this.config.fixedResponse)
-      if (!result.success) {
-        throw new LlmError('bad-json', `Fixed response did not match schema: ${result.error.message}`)
-      }
-      return { data: result.data, usage: { promptTokens: 50, completionTokens: 20 } }
-    }
+    const candidates = [
+      ...(this.config.fixedResponse !== undefined ? [this.config.fixedResponse] : []),
+      QUIZ_SAMPLE,
+      FLASHCARDS_SAMPLE,
+      CONTENT_WRAPPER_SAMPLE,
+    ]
 
-    // Auto-detect: try each candidate against the schema, pick the first that validates
-    for (const candidate of CANDIDATES) {
+    for (const candidate of candidates) {
       const result = req.schema.safeParse(candidate)
-      if (result.success) {
-        return { data: result.data, usage: { promptTokens: 100, completionTokens: 50 } }
-      }
+      if (result.success) return { data: result.data }
     }
 
-    // Fall back to the markdown string
-    const strResult = req.schema.safeParse(MARKDOWN_SAMPLE)
-    if (strResult.success) {
-      return { data: strResult.data, usage: { promptTokens: 100, completionTokens: 80 } }
-    }
-
-    throw new LlmError('bad-json', 'MockLlmClient has no built-in sample that satisfies this schema. Pass fixedResponse in MockConfig.')
+    throw new LlmError('bad-json', 'Mock: no built-in sample matched the requested schema')
   }
 
   async checkHealth(): Promise<HealthResult> {
-    if (this.config.simulateError) {
-      return {
-        ok: false,
-        step: 'reachable',
-        error: this.config.errorMessage ?? 'Mock error (simulated)',
-        hint: 'This is a simulated error from MockLlmClient.',
-      }
-    }
     return { ok: true, model: 'mock', latencyMs: 0 }
   }
-
-  listModels(): Promise<string[]> {
-    return Promise.resolve(['mock'])
-  }
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function mockDelay(ms: number, signal?: AbortSignal): Promise<void> {
-  if (ms <= 0) return Promise.resolve()
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new LlmError('aborted', 'Aborted'))
-    const t = setTimeout(resolve, ms)
-    signal?.addEventListener('abort', () => {
-      clearTimeout(t)
-      reject(new LlmError('aborted', 'Aborted'))
-    })
-  })
 }

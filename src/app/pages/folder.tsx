@@ -53,7 +53,7 @@ function FileRow({
       const count = (file.meta?.cardCount as number | undefined) ?? 0
       return count ? `${count} cards` : null
     }
-    if (file.type === 'quiz' || file.type === 'mock') {
+    if (file.type === 'quiz') {
       const count = (file.meta?.questionCount as number | undefined) ?? 0
       return count ? `${count} questions` : null
     }

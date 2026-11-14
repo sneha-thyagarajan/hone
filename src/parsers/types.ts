@@ -9,6 +9,8 @@ export interface ParsedPage {
 export interface ChunkInput {
   source: string
   page?: number
+  /** Section heading this chunk belongs to, present only when detectHeadings was enabled. */
+  heading?: string
   text: string
 }
 

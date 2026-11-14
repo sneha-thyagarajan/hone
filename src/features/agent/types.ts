@@ -108,3 +108,14 @@ const DEFAULT_OPTIONS: Record<AiType, AiOptions> = {
 export function defaultOptions(type: AiType): AiOptions {
   return { ...DEFAULT_OPTIONS[type] }
 }
+
+// ─── Generation pipeline types ────────────────────────────────────────────────
+
+export type GenerationStage =
+  | 'preparing'
+  | 'analyzing'
+  | 'planning'
+  | 'generating'
+  | 'combining'
+  | 'validating'
+  | 'saving'

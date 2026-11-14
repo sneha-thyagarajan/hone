@@ -11,7 +11,6 @@ export const FILE_TYPE_META: Record<
   cheatsheet: { label: 'CHEAT SHEET', color: 'bg-accent-tint text-accent',         filter: 'ai'       },
   flashcards: { label: 'CARDS',       color: 'bg-success-tint text-success-text',  filter: 'ai'       },
   quiz:       { label: 'QUIZ',        color: 'bg-success-tint text-success-text',  filter: 'ai'       },
-  mock:       { label: 'MOCK',        color: 'bg-success-tint text-success-text',  filter: 'ai'       },
   plan:       { label: 'PLAN',        color: 'bg-success-tint text-success-text',  filter: 'ai'       },
   code:       { label: 'CODE',        color: 'bg-code text-cream',                 filter: 'practice' },
 }

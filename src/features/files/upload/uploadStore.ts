@@ -65,10 +65,17 @@ export const useUploadStore = create<UploadState>((set, get) => ({
         const pages = await parseInWorker(type, file.name, data, (page, total) =>
           patch({ page, total }),
         )
-        const chunks = chunkPages(pages, file.name)
+        const chunks = chunkPages(pages, file.name, { detectHeadings: true })
         if (chunks.length) {
           await db.chunks.bulkAdd(
-            chunks.map((c) => ({ fileId: fileId!, source: c.source, page: c.page, text: c.text })),
+            chunks.map((c, i) => ({
+              fileId: fileId!,
+              source: c.source,
+              page: c.page,
+              text: c.text,
+              ...(c.heading !== undefined ? { heading: c.heading } : {}),
+              chunkIndex: i,
+            })),
           )
         }
         await db.files.update(fileId, {

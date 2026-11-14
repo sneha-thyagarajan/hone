@@ -3,8 +3,8 @@ import { Settings, Wifi, WifiOff, Loader2, CheckCircle2, Lock, Eye, EyeOff, Shie
 import { cn } from '@/lib/utils'
 import { useSetting } from '@/lib/settings'
 import { Button } from '@/components/ui/Button'
-import { MockLlmClient } from '@/ai/mock'
 import { OpenAiCompatibleClient } from '@/ai/openaiCompatible'
+import { MockLlmClient } from '@/ai/mock'
 import type { LlmClient, HealthResult } from '@/ai/provider'
 
 // ─── Provider catalogue ───────────────────────────────────────────────────────
@@ -21,16 +21,7 @@ interface Provider {
   requiresKey: boolean
 }
 
-const PROVIDERS: Provider[] = [
-  {
-    id: 'mock',
-    label: 'Mock',
-    description: 'Fixed sample output — no model needed',
-    badge: 'local',
-    defaultBaseUrl: '',
-    defaultModel: 'mock',
-    requiresKey: false,
-  },
+const REAL_PROVIDERS: Provider[] = [
   {
     id: 'ollama',
     label: 'Ollama',
@@ -78,6 +69,20 @@ const PROVIDERS: Provider[] = [
   },
 ]
 
+const MOCK_PROVIDER: Provider = {
+  id: 'mock',
+  label: 'Mock (dev)',
+  description: 'Instant sample responses — no model needed',
+  badge: 'local',
+  defaultBaseUrl: '',
+  defaultModel: 'mock',
+  requiresKey: false,
+}
+
+const PROVIDERS: Provider[] = import.meta.env.DEV
+  ? [MOCK_PROVIDER, ...REAL_PROVIDERS]
+  : REAL_PROVIDERS
+
 // ─── Test-connection state ─────────────────────────────────────────────────────
 
 type TestState =
@@ -120,16 +125,16 @@ function BadgeChip({ badge }: { badge: Badge }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function SettingsPage() {
-  const [providerId, setProviderId] = useSetting<string>('ai.provider', 'mock')
+  const [providerId, setProviderId] = useSetting<string>('ai.provider', '')
   const [baseUrl, setBaseUrl] = useSetting<string>('ai.baseUrl', '')
-  const [model, setModel] = useSetting<string>('ai.model', 'mock')
+  const [model, setModel] = useSetting<string>('ai.model', '')
   const [apiKey, setApiKey] = useSetting<string>('ai.key', '')
+  const [llmQualityValidation, setLlmQualityValidation] = useSetting<boolean>('llmQualityValidation', false)
 
   const [testState, setTestState] = useState<TestState>({ status: 'idle' })
   const [showKey, setShowKey] = useState(false)
 
   const provider = PROVIDERS.find((p) => p.id === providerId) ?? PROVIDERS[0]
-  const isMock = providerId === 'mock'
   const isCloud = provider.badge === 'cloud'
 
   function selectProvider(p: Provider) {
@@ -200,9 +205,9 @@ export default function SettingsPage() {
             </div>
           </section>
 
-          {/* Config fields */}
-          {!isMock && (
-            <section className="space-y-4">
+          {/* Config fields — hidden for mock provider */}
+          {providerId !== 'mock' && (
+          <section className="space-y-4">
               <SectionLabel>Connection</SectionLabel>
 
               <Field label="Base URL">
@@ -303,6 +308,40 @@ export default function SettingsPage() {
             </div>
           </section>
 
+          {/* Quality */}
+          {providerId !== 'mock' && (
+            <section>
+              <SectionLabel>Quality</SectionLabel>
+              <div className="rounded-card border border-line bg-surface p-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-medium text-ink">Validate quiz answers with AI</p>
+                    <p className="text-xs leading-relaxed text-muted">
+                      Runs an extra check on each topic batch after generation. Slower but catches incorrect answer indexes.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={llmQualityValidation}
+                    onClick={() => setLlmQualityValidation(!llmQualityValidation)}
+                    className={cn(
+                      'relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                      llmQualityValidation ? 'bg-accent' : 'bg-line',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform',
+                        llmQualityValidation ? 'translate-x-4' : 'translate-x-0.5',
+                      )}
+                    />
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Privacy note */}
           {isCloud && (
             <section>
@@ -322,7 +361,7 @@ export default function SettingsPage() {
           )}
 
           {/* Local privacy note */}
-          {!isCloud && !isMock && (
+          {!isCloud && (
             <section>
               <div className="flex gap-3 rounded-card border border-accent-tint bg-accent-tint/30 p-4">
                 <Shield size={16} className="mt-0.5 shrink-0 text-accent" />

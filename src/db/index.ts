@@ -4,6 +4,7 @@ import type {
   BlobRecord,
   CalEvent,
   Chunk,
+  DocTopics,
   Folder,
   HoneFile,
   Setting,
@@ -19,6 +20,7 @@ class HoneDB extends Dexie {
   tasks!: Table<Task>
   settings!: Table<Setting>
   blobs!: Table<BlobRecord>
+  topics!: Table<DocTopics>
 
   constructor() {
     super('hone')
@@ -34,6 +36,10 @@ class HoneDB extends Dexie {
     // v2: store original uploaded file blobs
     this.version(2).stores({
       blobs: 'id',
+    })
+    // v3: document intelligence — extracted topic hierarchies per file
+    this.version(3).stores({
+      topics: '++id, fileId, contentHash',
     })
   }
 }
